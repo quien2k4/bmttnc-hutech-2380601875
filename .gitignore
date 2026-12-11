@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+/lab-03/cipher/*/keys/*.pem
