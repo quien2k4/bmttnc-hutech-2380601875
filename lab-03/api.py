@@ -1,11 +1,14 @@
 import rsa
+from ecdsa.der import UnexpectedDER
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import BadRequest, Conflict
 
+from cipher.ecc import ECCCipher
 from cipher.rsa import RSACipher
 
 app = Flask(__name__)
 rsa_cipher = RSACipher()
+ecc_cipher = ECCCipher()
 
 
 @app.errorhandler(BadRequest)
@@ -19,7 +22,7 @@ def invalid_message(_error):
     return jsonify({'error': 'Message must be valid UTF-8 text'}), 400
 
 
-def rsa_payload(*fields):
+def json_payload(*fields):
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         raise BadRequest('Expected a JSON object')
@@ -48,7 +51,7 @@ def rsa_generate_keys():
 
 @app.route('/api/rsa/encrypt', methods=['POST'])
 def rsa_encrypt():
-    data = rsa_payload('message', 'key_type')
+    data = json_payload('message', 'key_type')
     if data['key_type'] != 'public':
         raise BadRequest('Invalid key type')
 
@@ -63,7 +66,7 @@ def rsa_encrypt():
 
 @app.route('/api/rsa/decrypt', methods=['POST'])
 def rsa_decrypt():
-    data = rsa_payload('ciphertext', 'key_type')
+    data = json_payload('ciphertext', 'key_type')
     if data['key_type'] != 'private':
         raise BadRequest('Invalid key type')
 
@@ -85,7 +88,7 @@ def rsa_decrypt():
 
 @app.route('/api/rsa/sign', methods=['POST'])
 def rsa_sign_message():
-    data = rsa_payload('message')
+    data = json_payload('message')
     private_key, _ = load_rsa_keys()
     signature = rsa_cipher.sign(data['message'], private_key)
     return jsonify({'signature': signature.hex()})
@@ -93,7 +96,7 @@ def rsa_sign_message():
 
 @app.route('/api/rsa/verify', methods=['POST'])
 def rsa_verify_signature():
-    data = rsa_payload('message', 'signature')
+    data = json_payload('message', 'signature')
     try:
         signature = bytes.fromhex(data['signature'])
     except ValueError as error:
@@ -101,6 +104,42 @@ def rsa_verify_signature():
 
     _, public_key = load_rsa_keys()
     is_verified = rsa_cipher.verify(data['message'], signature, public_key)
+    return jsonify({'is_verified': is_verified})
+
+
+def load_ecc_keys():
+    try:
+        return ecc_cipher.load_keys()
+    except FileNotFoundError as error:
+        raise Conflict('Generate ECC keys first') from error
+    except (UnexpectedDER, ValueError) as error:
+        raise Conflict('Invalid ECC keys. Generate a new key pair') from error
+
+
+@app.route('/api/ecc/generate_keys', methods=['GET'])
+def ecc_generate_keys():
+    ecc_cipher.generate_keys()
+    return jsonify({'message': 'Keys generated successfully'})
+
+
+@app.route('/api/ecc/sign', methods=['POST'])
+def ecc_sign_message():
+    data = json_payload('message')
+    private_key, _ = load_ecc_keys()
+    signature = ecc_cipher.sign(data['message'], private_key)
+    return jsonify({'signature': signature.hex()})
+
+
+@app.route('/api/ecc/verify', methods=['POST'])
+def ecc_verify_signature():
+    data = json_payload('message', 'signature')
+    try:
+        signature = bytes.fromhex(data['signature'])
+    except ValueError as error:
+        raise BadRequest('Signature must be hexadecimal') from error
+
+    _, public_key = load_ecc_keys()
+    is_verified = ecc_cipher.verify(data['message'], signature, public_key)
     return jsonify({'is_verified': is_verified})
 
 
