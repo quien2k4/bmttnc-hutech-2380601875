@@ -5,13 +5,11 @@ import socket
 import threading
 
 
-# Hàm gửi dữ liệu
 def send_data(sock, data):
     length = len(data).to_bytes(4, "big")
     sock.sendall(length + data)
 
 
-# Hàm nhận đủ số byte dữ liệu
 def receive_exact(sock, size):
     data = bytearray()
 
@@ -26,7 +24,6 @@ def receive_exact(sock, size):
     return bytes(data)
 
 
-# Hàm nhận dữ liệu
 def receive_data(sock):
     length = int.from_bytes(receive_exact(sock, 4), "big")
 
@@ -36,7 +33,6 @@ def receive_data(sock):
     return receive_exact(sock, length)
 
 
-# Hàm mã hóa AES
 def encrypt_message(key, message):
     cipher = AES.new(key, AES.MODE_CBC)
 
@@ -47,7 +43,6 @@ def encrypt_message(key, message):
     return cipher.iv + ciphertext
 
 
-# Hàm giải mã AES
 def decrypt_message(key, encrypted_message):
     iv = encrypted_message[:AES.block_size]
     ciphertext = encrypted_message[AES.block_size:]
@@ -62,7 +57,6 @@ def decrypt_message(key, encrypted_message):
     return decrypted_message.decode("utf-8")
 
 
-# Hàm nhận tin nhắn từ server
 def receive_messages(client_socket, aes_key):
     try:
         while True:
@@ -80,42 +74,34 @@ def receive_messages(client_socket, aes_key):
 
 
 def main():
-    # Khởi tạo client socket
     client_socket = socket.socket(
         socket.AF_INET,
         socket.SOCK_STREAM
     )
 
     try:
-        # Kết nối đến server
         client_socket.connect(("localhost", 12345))
 
         print("Connected to server.")
 
-        # Tạo cặp khóa RSA 2048 bit
         client_key = RSA.generate(2048)
 
-        # Nhận khóa công khai của server
         server_public_key = RSA.import_key(
             receive_data(client_socket)
         )
 
-        # Gửi khóa công khai của client cho server
         send_data(
             client_socket,
             client_key.publickey().export_key(format="PEM")
         )
 
-        # Nhận khóa AES đã được mã hóa
         encrypted_aes_key = receive_data(client_socket)
 
-        # Giải mã khóa AES bằng khóa riêng tư RSA
         cipher_rsa = PKCS1_OAEP.new(client_key)
         aes_key = cipher_rsa.decrypt(encrypted_aes_key)
 
         print("AES key received successfully.")
 
-        # Tạo luồng nhận tin nhắn
         receive_thread = threading.Thread(
             target=receive_messages,
             args=(client_socket, aes_key),
@@ -124,7 +110,6 @@ def main():
 
         receive_thread.start()
 
-        # Gửi tin nhắn đến server
         while True:
             message = input("Enter message ('exit' to quit): ")
 
